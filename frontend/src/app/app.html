@@ -1,0 +1,154 @@
+<main class="phone">
+  <button class="theme" (click)="toggleTheme()">{{ dark() ? 'Clair' : 'Sombre' }}</button>
+
+  @if (screen() === 'login') {
+    <section class="screen login">
+      <div class="logo">📍</div>
+      <h1>FoodSpot</h1>
+      <p>Pizzas, salades et plats près de toi, à toute heure.</p>
+      <div class="icons">🍕 🥗 🍲</div>
+      <button class="primary apple" (click)="enter()">Continuer avec Apple</button>
+      <button class="primary google" (click)="enter()">Continuer avec Google</button>
+      <button class="link" (click)="enter()">Continuer sans compte</button>
+      <small>Démo : la connexion est simulée.</small>
+    </section>
+  }
+
+  <section class="screen map-screen" [hidden]="screen() !== 'map'">
+    <div class="map-zone">
+      <div #map class="map"></div>
+      <div class="chips">
+        @for (c of categories; track c.id) {
+          <button [class.on]="filters().categories.includes(c.id)" (click)="toggleCategory(c.id)">{{ c.label }}</button>
+        }
+        <button [class.on]="showFilters()" (click)="showFilters.set(!showFilters())">
+          Filtres@if (activeCount()) { ({{ activeCount() }}) }
+        </button>
+      </div>
+    </div>
+
+    <div class="sheet">
+      @if (showFilters()) {
+        <div class="filters">
+          <label>Prix maximum (€)
+            <input inputmode="numeric" [value]="filters().maxPrice ?? ''" (change)="setMaxPrice($any($event.target).value)" />
+          </label>
+          @if (priceError()) { <p class="error">{{ priceError() }}</p> }
+          <label>Distance maximum
+            <select [disabled]="locationDenied()" (change)="setMaxDistance($any($event.target).value)">
+              <option value="" [selected]="filters().maxDistance === null">Toutes</option>
+              @for (d of [500, 1000, 2000, 5000]; track d) {
+                <option [value]="d" [selected]="filters().maxDistance === d">{{ d < 1000 ? d + ' m' : d / 1000 + ' km' }}</option>
+              }
+            </select>
+          </label>
+          @if (locationDenied()) {
+            <p class="error">Localisation refusée : le filtre de distance est désactivé.</p>
+          }
+          <button class="link" (click)="locate()">Utiliser ma position</button>
+          <div class="chips inline">
+            @for (p of payments; track p.id) {
+              <button [class.on]="filters().payments.includes(p.id)" (click)="togglePayment(p.id)">{{ p.label }}</button>
+            }
+          </div>
+        </div>
+      }
+
+      <header>
+        <h2>Près de toi</h2>
+        <span>{{ machines().length }} distributeur{{ machines().length > 1 ? 's' : '' }}</span>
+        @if (activeCount()) { <button class="link" (click)="reset()">Réinitialiser</button> }
+      </header>
+      @if (loadError()) { <p class="error">{{ loadError() }}</p> }
+      @for (m of machines(); track m.id) {
+        <button class="card" (click)="open(m)">
+          <span class="badge">{{ icon(m.category) }}</span>
+          <span class="grow"><strong>{{ m.name }}</strong><em>{{ m.open ? 'Ouvert' : 'Fermé' }} · {{ distance(m) }}</em></span>
+          <strong>dès {{ m.minPrice }} €</strong>
+        </button>
+      } @empty {
+        @if (!loadError()) {
+          <p>Aucun distributeur ne correspond. Modifie ou <button class="link" (click)="reset()">réinitialise les filtres</button>.</p>
+        }
+      }
+      <small>Démonstration · retrait sur place</small>
+    </div>
+  </section>
+
+  @if (screen() === 'loyalty') {
+    <section class="screen page loyalty">
+      <h1>Mes cartes fidélité</h1>
+      <small>Idée pour une version suivante</small>
+      @if (loadError()) { <p class="error">{{ loadError() }}</p> }
+      @for (m of cards(); track m.id) {
+        <button class="loyalty-card" (click)="open(m)">
+          <span class="row">
+            <span class="badge">{{ icon(m.category) }}</span>
+            <strong class="grow">{{ m.name }}</strong>
+            <span>{{ m.stamps }} sur 8</span>
+          </span>
+          <ng-container *ngTemplateOutlet="stamps; context: { $implicit: m.stamps }" />
+        </button>
+      }
+      <small class="centered">Dans chaque distributeur, le 9e repas est offert (exemple).</small>
+    </section>
+  }
+
+  <ng-template #stamps let-count>
+    <span class="stamps" aria-hidden="true">
+      @for (slot of slots; track slot) { <i [class.filled]="slot <= count">@if (slot <= count) { ✓ }</i> }
+      <b>Offert</b>
+    </span>
+  </ng-template>
+
+  @if (screen() === 'map' || screen() === 'loyalty') {
+    <nav class="tabs">
+      <button [class.on]="screen() === 'map'" (click)="show('map')">Carte</button>
+      <button [class.on]="screen() === 'loyalty'" (click)="show('loyalty')">Fidélité</button>
+    </nav>
+  }
+
+  @if (selected(); as m) {
+    @if (screen() === 'detail') {
+      <section class="screen page">
+        <button class="link back" (click)="show(tab())">‹ {{ tab() === 'map' ? 'Carte' : 'Fidélité' }}</button>
+        <button class="secondary" (click)="startReport()">Signaler un problème</button>
+        <h1>{{ m.name }}</h1>
+        <p>{{ m.address }}</p>
+        <p><em>{{ m.open ? 'Ouvert' : 'Fermé' }} · {{ distance(m) }}</em></p>
+        <div class="tags">@for (p of m.payments; track p) { <span>{{ paymentLabel(p) }}</span> }</div>
+        <small>Démo : menu, prix, stock et paiements fictifs</small>
+        <button class="loyalty-card" (click)="show('loyalty')">
+          <span class="row"><strong class="grow">Ma carte fidélité</strong><span>{{ m.stamps }} sur 8</span></span>
+          <ng-container *ngTemplateOutlet="stamps; context: { $implicit: m.stamps }" />
+        </button>
+        <ul>
+          @for (item of m.items; track item.name) {
+            <li [class.sold-out]="item.stock === 0">
+              <span class="grow"><strong>{{ item.name }}</strong><em>{{ item.ingredients }}</em></span>
+              <span class="right"><strong>{{ item.price }} €</strong><em>{{ stock(item) }}</em></span>
+            </li>
+          }
+        </ul>
+        <a class="primary go" [href]="directionsUrl(m)" target="_blank" rel="noopener">J'y vais</a>
+      </section>
+    }
+
+    @if (screen() === 'report') {
+      <section class="screen page">
+        <button class="link back" (click)="show('detail')">‹ {{ m.name }}</button>
+        <h1>Un souci ?</h1>
+        @if (reportSent()) {
+          <p>Merci, ton signalement est envoyé.</p>
+        } @else {
+          <p>Choisis le type de problème.</p>
+          @for (t of reportTypes; track t.id) {
+            <button class="card" [class.on]="reportType() === t.id" (click)="reportType.set(t.id)">{{ t.label }}</button>
+          }
+          @if (reportError()) { <p class="error">{{ reportError() }}</p> }
+          <button class="primary go" (click)="sendReport()">Envoyer</button>
+        }
+      </section>
+    }
+  }
+</main>
